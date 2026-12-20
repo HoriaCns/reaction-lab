@@ -1,28 +1,47 @@
+import type { Mode, Result } from './types.ts'
+import { today } from './dates.ts'
+import { loadResults, saveResults } from './storage.ts'
+import { summary } from './stats.ts'
 import './style.css';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
 app.innerHTML = `
   <h1>Reaction Lab</h1>
+
+  <div id="modes">
+  <button data-mode="classic" class="active">Classic</button>
+  <button data-mode="gonogo" disabled>Go / No-Go</button>
+  <button data-mode="series" disabled>Series of 5</button>
+  <button data-mode="target" disabled>Moving target</button>
+  </div>
+
   <div id="box" class="box">Click to start</div>
   <p id="stats">No results yet.</p>
 `
 
 const box = document.querySelector<HTMLDivElement>('#box')!;
 const stats = document.querySelector<HTMLParagraphElement>('#stats')!;
+const modeButtons = document.querySelectorAll<HTMLButtonElement>('#modes button')
+
+modeButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    if (state !== 'idle') return // no switching mid-round
+    mode = button.dataset.mode as Mode
+    modeButtons.forEach((b) => b.classList.toggle('active', b === button))
+    showStats()
+  })
+})
+
 
 type State = 'idle' | 'waiting' | 'go'
-type Result = {
-  ms: number
-  date: string
-}
 
 let state: State = 'idle'
 let timerId: number | undefined
 let goTime = 0
-const STORAGE_KEY = 'reaction-lab-results-v2'
+let mode: Mode = 'classic'
 const results: Result[] = loadResults()
-if (results.length > 0) showStats()
+showStats()
 
 box.addEventListener('click', () => {
   switch (state) {
@@ -53,9 +72,9 @@ box.addEventListener('click', () => {
       const reactionMs = Math.round(performance.now() - goTime)
       state = 'idle'
       box.textContent = `${reactionMs} ms. Click to play again.`
-      results.push({ms: reactionMs, date: today() })
-      saveResults()
-      showStats()
+      results.push({ms: reactionMs, date: today(), mode })
+      saveResults(results)
+      stats.textContent = summary(results, mode)
       box.className = 'box'
       break
     }
@@ -64,47 +83,5 @@ box.addEventListener('click', () => {
 })
 
 function showStats() {
-  const times = results.map(r => r.ms)
-  const best = Math.min(...times)
-  const average = Math.round(times.reduce((sum, ms) => sum + ms, 0) / times.length)
-  const playedToday = results.filter((r) => r.date === today()).length
-  const streak = currentStreak()
-  stats.textContent = `Rounds: ${times.length}, Today: ${playedToday}, Best: ${best} ms, Average: ${average} ms, Streak: ${streak}`
-
-}
-
-function loadResults(): Result[] {
-  const saved = localStorage.getItem(STORAGE_KEY)
-  return saved ? JSON.parse(saved) : []
-}
-
-function saveResults() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(results))
-}
-
-function dateKey(d: Date): string {
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${month}-${day}`
-}
-
-function today(): string {
-  return dateKey(new Date())
-}
-
-function currentStreak(): number {
-  const played = new Set(results.map((r) => r.date))
-  const day = new Date()
-
-  // not played yet today? the streak can still continue from yesterday
-  if (!played.has(dateKey(day))) {
-    day.setDate(day.getDate() - 1)
-  }
-
-  let streak = 0
-  while (played.has(dateKey(day))) {
-    streak++
-    day.setDate(day.getDate() - 1)
-  }
-  return streak
+  stats.textContent = summary(results, mode)
 }
