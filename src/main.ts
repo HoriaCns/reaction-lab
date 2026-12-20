@@ -1,60 +1,110 @@
-import './style.css'
-import heroImg from './assets/hero.png'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.ts'
+import './style.css';
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+const app = document.querySelector<HTMLDivElement>('#app')!;
 
-<div class="ticks"></div>
-
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
-
-<div class="ticks"></div>
-<section id="spacer"></section>
+app.innerHTML = `
+  <h1>Reaction Lab</h1>
+  <div id="box" class="box">Click to start</div>
+  <p id="stats">No results yet.</p>
 `
 
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+const box = document.querySelector<HTMLDivElement>('#box')!;
+const stats = document.querySelector<HTMLParagraphElement>('#stats')!;
+
+type State = 'idle' | 'waiting' | 'go'
+type Result = {
+  ms: number
+  date: string
+}
+
+let state: State = 'idle'
+let timerId: number | undefined
+let goTime = 0
+const STORAGE_KEY = 'reaction-lab-results-v2'
+const results: Result[] = loadResults()
+if (results.length > 0) showStats()
+
+box.addEventListener('click', () => {
+  switch (state) {
+    case 'idle':
+      state = 'waiting'
+      box.textContent = 'Wait for green...'
+      box.className = 'box waiting'
+      // turn green after a randon 1.5-4 seconds
+      timerId = setTimeout(() => {
+        state = 'go'
+        box.textContent = 'GO!'
+        box.className = 'box go'
+        goTime = performance.now()
+      }, 1500 + Math.random() * 2500)
+      break
+
+    case 'waiting': {
+      // clicked too early
+      clearTimeout(timerId)
+      state = 'idle'
+      box.textContent = 'Too soon! Click to try again.'
+      box.className = 'box'
+    }
+      break
+
+    case 'go': {
+      // clicked after green
+      const reactionMs = Math.round(performance.now() - goTime)
+      state = 'idle'
+      box.textContent = `${reactionMs} ms. Click to play again.`
+      results.push({ms: reactionMs, date: today() })
+      saveResults()
+      showStats()
+      box.className = 'box'
+      break
+    }
+
+  }
+})
+
+function showStats() {
+  const times = results.map(r => r.ms)
+  const best = Math.min(...times)
+  const average = Math.round(times.reduce((sum, ms) => sum + ms, 0) / times.length)
+  const playedToday = results.filter((r) => r.date === today()).length
+  const streak = currentStreak()
+  stats.textContent = `Rounds: ${times.length}, Today: ${playedToday}, Best: ${best} ms, Average: ${average} ms, Streak: ${streak}`
+
+}
+
+function loadResults(): Result[] {
+  const saved = localStorage.getItem(STORAGE_KEY)
+  return saved ? JSON.parse(saved) : []
+}
+
+function saveResults() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(results))
+}
+
+function dateKey(d: Date): string {
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${month}-${day}`
+}
+
+function today(): string {
+  return dateKey(new Date())
+}
+
+function currentStreak(): number {
+  const played = new Set(results.map((r) => r.date))
+  const day = new Date()
+
+  // not played yet today? the streak can still continue from yesterday
+  if (!played.has(dateKey(day))) {
+    day.setDate(day.getDate() - 1)
+  }
+
+  let streak = 0
+  while (played.has(dateKey(day))) {
+    streak++
+    day.setDate(day.getDate() - 1)
+  }
+  return streak
+}
