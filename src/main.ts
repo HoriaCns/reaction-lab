@@ -24,14 +24,6 @@ const box = document.querySelector<HTMLDivElement>('#box')!;
 const stats = document.querySelector<HTMLParagraphElement>('#stats')!;
 const modeButtons = document.querySelectorAll<HTMLButtonElement>('#modes button')
 
-modeButtons.forEach((button) => {
-  button.addEventListener('click', () => {
-    if (state !== 'idle') return // no switching mid-round
-    mode = button.dataset.mode as Mode
-    modeButtons.forEach((b) => b.classList.toggle('active', b === button))
-    showStats()
-  })
-})
 
 
 type State = 'idle' | 'waiting' | 'go'
@@ -74,7 +66,7 @@ box.addEventListener('click', () => {
       box.textContent = `${reactionMs} ms. Click to play again.`
       results.push({ms: reactionMs, date: today(), mode })
       saveResults(results)
-      stats.textContent = summary(results, mode)
+      showStats()
       box.className = 'box'
       break
     }
@@ -85,3 +77,12 @@ box.addEventListener('click', () => {
 function showStats() {
   stats.textContent = summary(results, mode)
 }
+
+modeButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    if (state !== 'idle') return // no switching mid-round
+    mode = button.dataset.mode as Mode
+    modeButtons.forEach((b) => b.classList.toggle('active', b === button))
+    showStats()
+  })
+})
