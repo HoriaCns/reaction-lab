@@ -2,6 +2,7 @@ import type { Mode, Result } from './types.ts'
 import { today } from './dates.ts'
 import { loadResults, saveResults } from './storage.ts'
 import { summary } from './stats.ts'
+import { GoNoGo, type GoNoGoResult } from './gonogo.ts'
 import './style.css';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -32,6 +33,7 @@ let state: State = 'idle'
 let timerId: number | undefined
 let goTime = 0
 let mode: Mode = 'classic'
+let gonogo: GoNoGo | null = null
 const results: Result[] = loadResults()
 showStats()
 
