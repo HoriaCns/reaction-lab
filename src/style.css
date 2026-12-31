@@ -34,3 +34,44 @@ body {
 .box.go {
   background: #2f855a;
 }
+
+.box.nogo {
+  background: #dd6b20;
+}
+
+#modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+#modes button {
+  padding: 0.5rem 1rem;
+  border: 1px solid #888;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#modes button.active {
+  background: #2b6cb0;
+  border-color: #2b6cb0;
+  color: white;
+}
+
+#modes button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#bar {
+  min-height: 2.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: bold;
+
+}
