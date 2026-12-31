@@ -2,7 +2,7 @@
 
 type Signal = 'go' | 'nogo'
 
-const SIGNALS_PER_GAME = 20
+export const SIGNALS_PER_GAME = 20
 const SIGNAL_MS = 2000
 const GAP_MS = 500
 const GO_CHANCE = 0.7
@@ -19,8 +19,13 @@ export class GoNoGo {
     private timerId: number | undefined
     private goTimes: number[] = []
 
-    constructor(box: HTMLDivElement, onFinish: (result: GoNoGoResult) => void) {
+    constructor(
+        box: HTMLDivElement, 
+        onProgress: (score: number, shown: number) => void,
+        onFinish: (result: GoNoGoResult) => void
+    ) {
         this.box = box
+        this.onProgress = onProgress
         this.onFinish = onFinish
     }
 
@@ -50,13 +55,14 @@ export class GoNoGo {
 
     private nextSignal() {
         this.signal = null
+        this.onProgress(this.score, this.shown)
         if (this.shown === SIGNALS_PER_GAME) {
             this.finish()
             return
         }
 
         this.box.className = 'box'
-        this.box.textContent = `Score: ${this.score}`
+        this.box.textContent = ``
 
         this.timerId = setTimeout(() => {
             this.signal = Math.random() < GO_CHANCE ? 'go' : 'nogo'
@@ -72,8 +78,11 @@ export class GoNoGo {
         const total = this.goTimes.reduce((sum, ms) => sum + ms, 0)
         const averageMs = this.goTimes.length > 0 ? Math.round(total / this.goTimes.length) : 0
         this.box.className = 'box'
-        this.box.textContent = `Final score: ${this.score}. Average reaction time: ${averageMs} ms. Click to play again.`
+        this.box.textContent = `Click to play again.`
         this.onFinish({ score: this.score, averageMs })
     }
+
+    private onProgress: (score: number, shown: number) => void
+    
 
 }

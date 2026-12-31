@@ -3,9 +3,16 @@ import {dateKey, today} from './dates.ts'
 
 export function summary(results: Result[], mode: Mode): string {
   const streak = currentStreak(results)
-  const times = results.filter((r) => r.mode === mode).map((r) => r.ms)
-  if (times.length === 0) return `No results in this mode yet. Streak: ${streak} days`
+  const modeResults = results.filter((r) => r.mode === mode)
+  if (modeResults.length === 0) return `No results in this mode yet. Streak: ${streak} days`
 
+  if (mode === 'gonogo') {
+    const scores = modeResults.map((r) => r.score ?? 0)
+    const last = scores[scores.length - 1]
+    return `Games: ${scores.length}, Best score: ${Math.max(...scores)}, Last: ${last}, Streak: ${streak} days`
+  }
+
+  const times = modeResults.map((r) => r.ms)
   const best = Math.min(...times)
   const average = Math.round(times.reduce((sum, ms) => sum + ms, 0) / times.length)
   const playedToday = results.filter((r) => r.date === today()).length
