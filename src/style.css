@@ -8,7 +8,7 @@ body {
 }
 
 #app {
-  max-width: 600px;
+  max-width: 1000px;
   margin: 0 auto;
   padding: 2rem;
   text-align: center;
@@ -73,5 +73,41 @@ body {
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
   font-weight: bold;
+}
 
+#play {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+#play.with-list {
+  grid-template-columns: 1fr minmax(0, 600px) 1fr;
+  max-width: none;
+}
+
+#rounds {
+  margin: 0;
+  padding-left: 2rem;
+  text-align: left;
+  font-size: 1.1rem;
+  line-height: 1.8;
+}
+
+#rounds .summary {
+  list-style: none;
+  font-weight: bold;
+}
+
+/* narrow screens: the list goes under the box */
+@media (max-width: 900px) {
+  #play.with-list {
+    grid-template-columns: 1fr;
+  }
+
+  #rounds {
+    order: 1;
+  }
 }

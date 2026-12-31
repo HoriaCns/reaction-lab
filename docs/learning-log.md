@@ -4,7 +4,7 @@ A record of building **Reaction Lab**, a small browser game for reaction time, f
 
 The project was built step by step: Claude explained each step, and I typed the code. Each step below covers what we built, the code, the concepts it introduced, and any problems along the way.
 
-Session date: 20 December 2026.
+Sessions: 20 December 2026 (Steps 1–10), 30–31 December 2026 (Steps 11–12).
 
 ## Contents
 
@@ -20,7 +20,8 @@ Session date: 20 December 2026.
 - [Step 8: Count the streak](#step-8-count-the-streak)
 - [Step 9: Split into modules](#step-9-split-into-modules)
 - [Step 10: Mode picker and per-mode results](#step-10-mode-picker-and-per-mode-results)
-- [Step 11: Go / No-Go (in progress)](#step-11-go--no-go-in-progress)
+- [Step 11: Go / No-Go](#step-11-go--no-go)
+- [Step 12: Series of 5](#step-12-series-of-5)
 - [What's next](#whats-next)
 - [Debugging lessons](#debugging-lessons)
 - [Concept index](#concept-index)
@@ -667,7 +668,7 @@ modeButtons.forEach((button) => {
 
 ---
 
-## Step 11: Go / No-Go (in progress)
+## Step 11: Go / No-Go
 
 ### Rules
 
@@ -852,11 +853,379 @@ export function summary(results: Result[], mode: Mode): string {
 4. `npx tsc --noEmit` prints nothing.
 5. Adjust the timing and the green chance until it feels right.
 
+### Problems hit
+
+**Problem 1: `Property 'push' does not exist on type 'GoNoGoResult'`** in `finishGoNoGo`:
+
+```ts
+result.push({ ... })    // wrong: result is the one game result passed in
+results.push({ ... })   // right: results is the array of saved results
+```
+
+One missing letter. TypeScript caught it, because a `GoNoGoResult` has no `push`.
+
+**Problem 2: a pile of errors like `'case' or 'default' expected` and `';' expected`.** The `if (mode === 'gonogo') { … }` block was typed *inside* `switch (state) {`. Only `case` labels can go directly inside a switch, so the block has to come before the `switch` line. After the first mistake, the compiler got confused and reported errors on lines that were fine.
+
+**Problem 3: `goNoGo` vs `gonogo`.** The code in this log used `goNoGo`, but my variable was `gonogo`. Pick one name and use it everywhere.
+
+**Problem 4: Go / No-Go couldn't be selected.** The button still had `disabled`, because the change wasn't saved (the ● on the editor tab again). Then `disabled` was replaced with `class="active"`, which highlighted both Classic and Go / No-Go on page load. The fix was to remove the attribute and add nothing in its place.
+
+**Lesson:** when one error is followed by a pile of strange ones, fix the **first** one. The rest are often the compiler getting confused after it.
+
+### 11f. Move the score into a bar above the box
+
+After playing, I wanted the box to show only "Click!" / "Don't click!". The score was showing in the box between signals, and the final result was showing in the box at the end.
+
+Design: a **bar above the box**, close to where your eyes already are, which also shows the final result.
+
+```
+[Classic] [Go / No-Go] …
+Score 3 · 7 / 20              ← the bar
+┌──────────────────────┐
+│        Click!        │      ← only the signal; plain blue in the gaps
+└──────────────────────┘
+```
+
+At the end: the bar shows `Final score 14 · Average 412 ms` and the box shows `Click to play again`.
+
+**Two ways to build it:**
+
+1. Give the game the bar element as well as the box. Fewer changes, but the game decides how the bar text looks, and every later mode would repeat that code.
+2. **The game reports its progress through a second callback, `onProgress`, and `main.ts` writes the text.** Chosen, because Series of 5 and Moving target can reuse the same bar.
+
+`gonogo.ts`:
+
+```ts
+export const SIGNALS_PER_GAME = 20   // exported so main.ts can use it
+
+// new field, with the others:
+    private onProgress: (score: number, shown: number) => void
+
+    constructor(
+        box: HTMLDivElement,
+        onProgress: (score: number, shown: number) => void,
+        onFinish: (result: GoNoGoResult) => void,
+    ) {
+        this.box = box
+        this.onProgress = onProgress
+        this.onFinish = onFinish
+    }
+
+    private nextSignal() {
+        this.signal = null
+        this.onProgress(this.score, this.shown) // tell main.ts the latest score
+        if (this.shown === SIGNALS_PER_GAME) {
+            this.finish()
+            return
+        }
+
+        this.box.className = 'box'
+        this.box.textContent = '' // nothing in the gap between signals
+        // … the rest is unchanged
+
+// in finish():
+        this.box.textContent = 'Click to play again.'
+```
+
+`main.ts`:
+
+```ts
+import { GoNoGo, SIGNALS_PER_GAME, type GoNoGoResult } from './gonogo.ts'
+
+// in the innerHTML template, between #modes and the box:
+//   <p id="bar"></p>
+
+const bar = document.querySelector<HTMLParagraphElement>('#bar')!
+
+// in the box's click handler:
+      gonogo = new GoNoGo(box, showProgress, finishGoNoGo)
+
+function showProgress(score: number, shown: number) {
+  bar.textContent = `Score ${score} · ${shown} / ${SIGNALS_PER_GAME}`
+}
+
+function finishGoNoGo(result: GoNoGoResult) {
+  gonogo = null
+  bar.textContent = `Final score ${result.score} · Average ${result.averageMs} ms`
+  // … save and show stats as before
+}
+
+// in the mode-button handler, after mode = …:
+    bar.textContent = ''
+```
+
+`style.css`:
+
+```css
+#bar {
+  min-height: 2.5rem;
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: bold;
+}
+```
+
+**Concepts:**
+
+- **Separation of concerns:** the game reports *what happened* (`onProgress`) and doesn't decide *how it's shown*. `gonogo.ts` handles the game, and `main.ts` handles the page.
+- **Exporting a constant:** the number 20 lives in one place. Change it, and the bar text follows.
+- **`min-height`** keeps one line of space even when the bar is empty, so the box doesn't jump down when text appears.
+- **Fields go together at the top of a class,** so you can see everything it stores at a glance. A field at the bottom still works.
+- A parameter list can be split over several lines, and a trailing comma after the last one is allowed.
+
+---
+
+## Step 12: Series of 5
+
+**Goal:** five Classic rounds back to back. A list on the left fills in after each round, and at the end it adds the average and the best time.
+
+```
+[Classic] [Go / No-Go] [Series of 5] …
+                3 / 5                              ← the bar: rounds done
+┌──────────────┐ ┌──────────────────────────┐
+│ 1. 248 ms    │ │                          │
+│ 2. 780 ms    │ │     Wait for green...    │
+│    (+500)    │ │                          │
+│ 3. 275 ms    │ │                          │
+└──────────────┘ └──────────────────────────┘
+```
+
+### Rules
+
+| Rule | Value |
+|---|---|
+| Rounds per set | 5 |
+| Click too soon | The round restarts, and 500 ms is added to the time you then get (mine: restart instead of ending the round) |
+| Two false starts in one round | Still +500 once |
+| Saved for the set | Both the average (in `ms`) and the best round (in `best`) (mine) |
+| Best | The fastest round *including* its penalty |
+| The list | On the left, in its own column (mine). On narrow screens it moves under the box. |
+
+**Layout options considered:** widen the page so the list has its own column (chosen), or put the list over the box's left edge (no layout change, but it clutters the area you click).
+
+### 12a. `types.ts`
+
+```ts
+  best?: number // only Series of 5
+```
+
+### 12b. `src/series.ts`
+
+```ts
+type SeriesState = 'waiting' | 'go'
+
+export const ROUNDS_PER_SERIES = 5
+export const PENALTY_MS = 500
+
+export type SeriesResult = { average: number; best: number }
+
+export class Series {
+    private box: HTMLDivElement
+    private onRound: (round: number, ms: number, penalised: boolean) => void
+    private onFinish: (result: SeriesResult) => void
+    private state: SeriesState = 'waiting'
+    private penalised = false // did this round have a false start?
+    private goTime = 0
+    private timerId: number | undefined
+    private times: number[] = []
+
+    constructor(
+        box: HTMLDivElement,
+        onRound: (round: number, ms: number, penalised: boolean) => void,
+        onFinish: (result: SeriesResult) => void
+    ) {
+        this.box = box
+        this.onRound = onRound
+        this.onFinish = onFinish
+    }
+
+    start() {
+        this.waitForGreen('Wait for green...')
+    }
+
+    click() {
+        clearTimeout(this.timerId)
+
+        if (this.state === 'waiting') {
+            // too soon: restart this round, with a penalty
+            this.penalised = true
+            this.waitForGreen(`Too soon! +${PENALTY_MS} ms penalty. Wait for green...`)
+            return
+        }
+
+        // clicked after green
+        const reactionMs = Math.round(performance.now() - this.goTime)
+        const ms = this.penalised ? reactionMs + PENALTY_MS : reactionMs
+        this.times.push(ms)
+        this.onRound(this.times.length, ms, this.penalised)
+        this.penalised = false
+
+        if (this.times.length === ROUNDS_PER_SERIES) {
+            this.finish()
+        } else {
+            this.waitForGreen('Wait for green...')
+        }
+    }
+
+    private waitForGreen(message: string) {
+        this.state = 'waiting'
+        this.box.className = 'box waiting'
+        this.box.textContent = message
+        this.timerId = setTimeout(() => {
+            this.state = 'go'
+            this.box.className = 'box go'
+            this.box.textContent = 'GO!'
+            this.goTime = performance.now()
+        }, 1500 + Math.random() * 2500)
+    }
+
+    private finish() {
+        const total = this.times.reduce((sum, ms) => sum + ms, 0)
+        const average = Math.round(total / this.times.length)
+        const best = Math.min(...this.times)
+        this.box.className = 'box'
+        this.box.textContent = 'Click to play again.'
+        this.onFinish({ average, best })
+    }
+}
+```
+
+It's Classic turned into a class: `waitForGreen` is the `'idle'` case, and `click()` covers the `'waiting'` and `'go'` cases. The new part is the `penalised` flag.
+
+### 12c. `stats.ts`
+
+After the Go / No-Go block in `summary`:
+
+```ts
+  if (mode === 'series') {
+    const averages = modeResults.map((r) => r.ms)
+    const bests = modeResults.map((r) => r.best ?? r.ms)
+    return `Sets: ${modeResults.length}, Best round: ${Math.min(...bests)} ms, Best average: ${Math.min(...averages)} ms, Streak: ${streak} days`
+  }
+```
+
+### 12d. `main.ts`
+
+```ts
+import { Series, ROUNDS_PER_SERIES, PENALTY_MS, type SeriesResult } from './series.ts'
+
+// in the innerHTML template: remove disabled from the Series of 5 button,
+// and wrap the box with the list:
+//   <div id="play">
+//     <ol id="rounds" hidden></ol>
+//     <div id="box" class="box">Click to start</div>
+//   </div>
+
+const play = document.querySelector<HTMLDivElement>('#play')!
+const rounds = document.querySelector<HTMLOListElement>('#rounds')!
+
+let series: Series | null = null
+
+// at the very top of the box's click handler:
+  if (mode === 'series') {
+    if (series) {
+      series.click()
+    } else {
+      rounds.replaceChildren() // empty the list from the last set
+      bar.textContent = `0 / ${ROUNDS_PER_SERIES}`
+      series = new Series(box, showRound, finishSeries)
+      series.start()
+    }
+    return
+  }
+
+function addToList(text: string, isSummary = false) {
+  const item = document.createElement('li')
+  item.textContent = text
+  if (isSummary) item.className = 'summary'
+  rounds.append(item)
+}
+
+function showRound(round: number, ms: number, penalised: boolean) {
+  addToList(penalised ? `${ms} ms (+${PENALTY_MS})` : `${ms} ms`)
+  bar.textContent = `${round} / ${ROUNDS_PER_SERIES}`
+}
+
+function finishSeries(result: SeriesResult) {
+  series = null
+  addToList(`Average ${result.average} ms`, true)
+  addToList(`Best ${result.best} ms`, true)
+  results.push({ ms: result.average, best: result.best, date: today(), mode: 'series' })
+  saveResults(results)
+  showStats()
+}
+
+// in the mode-button handler:
+    if (state !== 'idle' || gonogo || series) return // no switching mid-round
+    // … and under bar.textContent = '':
+    rounds.replaceChildren()
+    rounds.hidden = mode !== 'series'
+    play.classList.toggle('with-list', mode === 'series')
+```
+
+### 12e. `style.css`
+
+`#app` changed to `max-width: 800px`, and at the end:
+
+```css
+#play {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+#play.with-list {
+  grid-template-columns: 200px 1fr;
+  max-width: none;
+}
+
+#rounds {
+  margin: 0;
+  padding-left: 2rem;
+  text-align: left;
+  font-size: 1.1rem;
+  line-height: 1.8;
+}
+
+#rounds .summary {
+  list-style: none;
+  font-weight: bold;
+}
+
+/* narrow screens: the list goes under the box */
+@media (max-width: 700px) {
+  #play.with-list {
+    grid-template-columns: 1fr;
+  }
+
+  #rounds {
+    order: 1;
+  }
+}
+```
+
+`#play` keeps the box at its old 600 px in Classic and Go / No-Go. Only Series of 5 uses the wider page.
+
+### Concepts
+
+- **Building elements in code:** `document.createElement('li')` makes an element, `append` adds it to the page, and `replaceChildren()` with nothing inside empties an element. Safer than adding to `innerHTML`, because `textContent` is never read as HTML.
+- **`<ol>`** is a numbered list, and the browser does the numbering. `list-style: none` hides the number on one item.
+- **The `hidden` attribute** hides an element. `element.hidden = true` / `false` shows and hides it from code.
+- **Default parameters:** `isSummary = false` means the argument can be left out.
+- **CSS grid:** `grid-template-columns: 200px 1fr` makes two columns: 200 px for the list, and `1fr` ("one share of the rest") for the box.
+- **Media queries:** `@media (max-width: 700px) { … }` applies the styles inside only on windows 700 px wide or less. `order: 1` moves the list after the box.
+- **A boolean flag:** `penalised` remembers one fact ("this round had a false start") until the round ends, then gets reset.
+
+### Review notes
+
+- **Shadowing:** the first version named `addToList`'s parameter `summary`, the same name as the function imported from `stats.ts`. Inside `addToList`, the parameter hid the import. It worked, because `addToList` never calls `summary()`, but it was confusing. Renamed to `isSummary`. Rule: don't reuse a name that's already imported or declared outside.
+- **Plural names for arrays:** `bests` rather than `best`, so it's clear it's a list, especially when a single `best` number appears a few lines later.
+
 ---
 
 ## What's next
-
-- **Step 12: Series of 5.** Five rounds back to back, then the average for the set.
 - **Step 13: Moving target.** A small target at a random position.
 - **Automated tests (postponed).** Use Vitest for the pure functions in `stats.ts` and `dates.ts` (for example, `currentStreak` with a gap in the dates), instead of pasting fake data into the console.
 
@@ -872,6 +1241,8 @@ export function summary(results: Result[], mode: Mode): string {
 | Completely white page | A broken import/export stops everything | F12 → Console; `npx tsc --noEmit` |
 | "Cannot access 'x' before initialization" | A `const`/`let` used before its line runs | Declare variables before the code that uses them |
 | `NaN` or `Infinity` in stats | Maths on an empty array, or data in an old shape | Guard against empty arrays; migrate or version stored data |
+| A pile of strange errors (`'case' expected`, `';' expected`) | One real mistake confuses the compiler for the lines after it | Fix the **first** error, then check again |
+| "Property 'x' does not exist on type …" | Usually a typo or the wrong variable (`result` vs `results`) | Read the type in the message: is that the variable you meant? |
 
 ---
 
@@ -897,3 +1268,7 @@ export function summary(results: Result[], mode: Mode): string {
 | Optional fields, object spread, `??`, data migration | 10 |
 | `dataset`, `as` type assertions, `classList.toggle` | 10 |
 | Classes, `this`, callbacks, function types | 11 |
+| Separation of concerns, exporting constants, `min-height` | 11f |
+| `createElement`, `append`, `replaceChildren`, `<ol>`, `hidden` | 12 |
+| Default parameters, boolean flags, shadowing | 12 |
+| CSS grid, media queries, `order` | 12 |

@@ -11,6 +11,7 @@ export type GoNoGoResult = { score: number; averageMs: number }
 
 export class GoNoGo {
     private box : HTMLDivElement
+    private onProgress: (score: number, shown: number) => void
     private onFinish: (result: GoNoGoResult) => void
     private signal: Signal | null = null
     private shown = 0
@@ -80,9 +81,6 @@ export class GoNoGo {
         this.box.className = 'box'
         this.box.textContent = `Click to play again.`
         this.onFinish({ score: this.score, averageMs })
-    }
-
-    private onProgress: (score: number, shown: number) => void
-    
+    }    
 
 }

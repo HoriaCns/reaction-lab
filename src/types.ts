@@ -5,4 +5,5 @@ export type Result = {
   date: string // 'YYYY-MM-DD'
   mode: Mode
   score?: number 
+  best?: number
 }
